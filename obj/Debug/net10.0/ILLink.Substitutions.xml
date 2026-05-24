@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<linker>
+  <assembly fullname="space_x">
+    <resource name="FSharpSignatureData.space_x" action="remove"></resource>
+    <resource name="FSharpSignatureCompressedData.space_x" action="remove"></resource>
+    <resource name="FSharpSignatureDataB.space_x" action="remove"></resource>
+    <resource name="FSharpSignatureCompressedDataB.space_x" action="remove"></resource>
+    <resource name="FSharpOptimizationData.space_x" action="remove"></resource>
+    <resource name="FSharpOptimizationCompressedData.space_x" action="remove"></resource>
+    <resource name="FSharpOptimizationDataB.space_x" action="remove"></resource>
+    <resource name="FSharpOptimizationCompressedDataB.space_x" action="remove"></resource>
+    <resource name="FSharpOptimizationInfo.space_x" action="remove"></resource>
+    <resource name="FSharpSignatureInfo.space_x" action="remove"></resource>
+  </assembly>
+</linker>
