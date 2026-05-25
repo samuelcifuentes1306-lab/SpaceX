@@ -10,7 +10,7 @@ open System.Reflection
 [<assembly: System.Reflection.AssemblyCompanyAttribute("space_x")>]
 [<assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")>]
 [<assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")>]
-[<assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")>]
+[<assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a5d1f47065237f111367449ecbfc7c653b7f8909")>]
 [<assembly: System.Reflection.AssemblyProductAttribute("space_x")>]
 [<assembly: System.Reflection.AssemblyTitleAttribute("space_x")>]
 [<assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")>]

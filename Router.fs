@@ -11,53 +11,76 @@ module Router =
     // esto se activa cuando el juego tiene que cerrarse
     let cts = new CancellationTokenSource()
 
-    // flujo de stdin para cuando no hay consola
-    let mutable stdinStream : System.IO.Stream option = None
+    // cola thread-safe de teclas recibidas
+    let keyQueue = System.Collections.Concurrent.ConcurrentQueue<ConsoleKeyInfo>()
+    let keyEvent = new AutoResetEvent(false)
 
-    // lee una tecla desde el teclado, funciona en cualquier terminal
-    let rec leerTecla () =
-        async {
-            try
-                let! k = Task.Run(fun () -> Console.ReadKey true) |> Async.AwaitTask
-                return Some k
-            with _ ->
-                // fallback para vs code y terminales sin consola
+    // hilo dedicado que lee teclas con ReadKey (cmd) o stdin (vs code)
+    let keyReaderThread =
+        let rec byteAKey (stdin: System.IO.Stream) b =
+            match b with
+            | 27uy ->
+                let nextBuf = Array.zeroCreate<byte> 2
                 try
-                    let stdin =
-                        match stdinStream with
-                        | Some s -> s
-                        | None ->
-                            let s = Console.OpenStandardInput()
-                            stdinStream <- Some s
-                            s
-                    let buffer = Array.zeroCreate<byte> 1
-                    let! _ = stdin.ReadAsync(buffer, 0, 1) |> Async.AwaitTask
-                    let b = buffer[0]
-                    match b with
-                    | 27uy -> // escape o inicio de secuencia de flecha
-                        let nextBuf = Array.zeroCreate<byte> 2
-                        let readTask = stdin.ReadAsync(nextBuf, 0, 2)
-                        let timeoutTask = Task.Delay(15)
-                        let! completed = Task.WhenAny(readTask, timeoutTask) |> Async.AwaitTask
-                        if completed = readTask && readTask.Result >= 2 && nextBuf[0] = 91uy then
-                            match nextBuf[1] with
-                            | 65uy -> return Some (ConsoleKeyInfo('\u001b', ConsoleKey.UpArrow, false, false, false))
-                            | 66uy -> return Some (ConsoleKeyInfo('\u001b', ConsoleKey.DownArrow, false, false, false))
-                            | 67uy -> return Some (ConsoleKeyInfo('\u001b', ConsoleKey.RightArrow, false, false, false))
-                            | 68uy -> return Some (ConsoleKeyInfo('\u001b', ConsoleKey.LeftArrow, false, false, false))
-                            | _ -> return Some (ConsoleKeyInfo('\u001b', ConsoleKey.Escape, false, false, false))
-                        else
-                            return Some (ConsoleKeyInfo('\u001b', ConsoleKey.Escape, false, false, false))
-                    | 32uy -> return Some (ConsoleKeyInfo(' ', ConsoleKey.Spacebar, false, false, false))
-                    | 112uy | 80uy -> return Some (ConsoleKeyInfo('p', ConsoleKey.P, false, false, false))
-                    | 13uy -> return Some (ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false))
-                    | 119uy | 87uy -> return Some (ConsoleKeyInfo('w', ConsoleKey.UpArrow, false, false, false))
-                    | 115uy | 83uy -> return Some (ConsoleKeyInfo('s', ConsoleKey.DownArrow, false, false, false))
-                    | 97uy | 65uy -> return Some (ConsoleKeyInfo('a', ConsoleKey.LeftArrow, false, false, false))
-                    | 100uy | 68uy -> return Some (ConsoleKeyInfo('d', ConsoleKey.RightArrow, false, false, false))
-                    | _ -> return None
+                    let count = stdin.Read(nextBuf, 0, 2)
+                    if count >= 2 && nextBuf[0] = 91uy then
+                        match nextBuf[1] with
+                        | 65uy -> ConsoleKeyInfo('\u001b', ConsoleKey.UpArrow, false, false, false)
+                        | 66uy -> ConsoleKeyInfo('\u001b', ConsoleKey.DownArrow, false, false, false)
+                        | 67uy -> ConsoleKeyInfo('\u001b', ConsoleKey.RightArrow, false, false, false)
+                        | 68uy -> ConsoleKeyInfo('\u001b', ConsoleKey.LeftArrow, false, false, false)
+                        | _ -> ConsoleKeyInfo('\u001b', ConsoleKey.Escape, false, false, false)
+                    else
+                        ConsoleKeyInfo('\u001b', ConsoleKey.Escape, false, false, false)
                 with _ ->
-                    return None
+                    ConsoleKeyInfo('\u001b', ConsoleKey.Escape, false, false, false)
+            | 32uy -> ConsoleKeyInfo(' ', ConsoleKey.Spacebar, false, false, false)
+            | 112uy | 80uy -> ConsoleKeyInfo('p', ConsoleKey.P, false, false, false)
+            | 13uy -> ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false)
+            | 119uy | 87uy -> ConsoleKeyInfo('w', ConsoleKey.UpArrow, false, false, false)
+            | 115uy | 83uy -> ConsoleKeyInfo('s', ConsoleKey.DownArrow, false, false, false)
+            | 97uy | 65uy -> ConsoleKeyInfo('a', ConsoleKey.LeftArrow, false, false, false)
+            | 100uy | 68uy -> ConsoleKeyInfo('d', ConsoleKey.RightArrow, false, false, false)
+            | _ -> ConsoleKeyInfo(char b, ConsoleKey.Escape, false, false, false)
+
+        let cuerpo () =
+            try
+                while not cts.IsCancellationRequested do
+                    let k = Console.ReadKey true
+                    if not cts.IsCancellationRequested then
+                        keyQueue.Enqueue(k)
+                        keyEvent.Set() |> ignore
+            with _ ->
+                // si ReadKey falla (vs code), usamos stdin directo
+                try
+                    let stdin = Console.OpenStandardInput()
+                    let buffer = Array.zeroCreate<byte> 1
+                    while not cts.IsCancellationRequested do
+                        let count = stdin.Read(buffer, 0, 1)
+                        if count > 0 && not cts.IsCancellationRequested then
+                            let k = byteAKey stdin buffer[0]
+                            keyQueue.Enqueue(k)
+                            keyEvent.Set() |> ignore
+                with _ ->
+                    ()
+
+        Thread(cuerpo, IsBackground = true)
+
+    // arranca el hilo lector
+    do keyReaderThread.Start()
+
+    // lee una tecla de la cola (no bloquea el hilo de async)
+    let rec leerTecla () : Async<ConsoleKeyInfo option> =
+        async {
+            if cts.IsCancellationRequested then
+                return None
+            else
+                let mutable k = Unchecked.defaultof<ConsoleKeyInfo>
+                if keyQueue.TryDequeue(&k) then
+                    return Some k
+                else
+                    do! Async.Sleep 15
+                    return! leerTecla ()
         }
 
     // flechas para moverse, enter para elegir en el menu principal
@@ -236,3 +259,4 @@ module Router =
             do! Async.Sleep 66
             return! redibujar ()
         }
+

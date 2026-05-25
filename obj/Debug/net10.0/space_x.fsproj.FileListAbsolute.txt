@@ -58,3 +58,4 @@ C:\Users\samue\OneDrive\Desktop\space_x\obj\Debug\net10.0\refint\space_x.dll
 C:\Users\samue\OneDrive\Desktop\space_x\obj\Debug\net10.0\space_x.pdb
 C:\Users\samue\OneDrive\Desktop\space_x\obj\Debug\net10.0\space_x.genruntimeconfig.cache
 C:\Users\samue\OneDrive\Desktop\space_x\obj\Debug\net10.0\ref\space_x.dll
+C:\Users\samue\OneDrive\Desktop\space_x\obj\Debug\net10.0\space_x.sourcelink.json
